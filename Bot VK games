@@ -1,0 +1,62 @@
+import vk_api
+from vk_api.longpoll import VkLongPoll, VkEventType
+
+GROUP_TOKEN = "ключ сообщ."
+USER_OR_SERVICE_TOKEN = "токен пользователя"
+
+vk_group_session = vk_api.VkApi(token=GROUP_TOKEN)
+vk_group = vk_group_session.get_api()
+longpoll = VkLongPoll(vk_group_session)
+
+vk_search_session = vk_api.VkApi(token=USER_OR_SERVICE_TOKEN)
+vk_search = vk_search_session.get_api()
+
+
+def send_message(user_id, text):
+    vk_group.messages.send(
+        user_id=user_id,
+        message=text,
+        random_id=vk_api.utils.get_random_id()
+    )
+
+
+def search_vk_games(query):
+    try:
+        response = vk_search.apps.getCatalog(
+            q=query,
+            count=5,
+            type="games"
+        )
+        items = response.get("items", [])
+
+        if not items:
+            return "По вашему запросу игры не найдены."
+
+        result_lines = [f"Результаты поиска по запросу '{query}':\n"]
+        for index, app in enumerate(items, start=1):
+            title = app.get("title", "Без названия")
+            app_id = app.get("id")
+            link = f"https://vk.com/app{app_id}"
+            result_lines.append(f"{index}. {title}\nСсылка: {link}")
+
+        return "\n\n".join(result_lines)
+
+    except Exception as e:
+        return f"Произошла ошибка при поиске: {e}"
+
+
+print("Бот запущен и ожидает сообщения...")
+
+for event in longpoll.listen():
+    if event.type == VkEventType.MESSAGE_NEW and event.to_me:
+        user_id = event.user_id
+        text = event.text.strip()
+
+        if text.lower() in ["начать", "привет", "старт", "/start"]:
+            send_message(
+                user_id,
+                "Привет. Напишите название игры, и я найду её в каталоге ВК Игр."
+            )
+        else:
+            reply = search_vk_games(text)
+            send_message(user_id, reply)
